@@ -1,0 +1,165 @@
+<document type="freeswitch/xml">
+  <section name="configuration">
+    <configuration name="switch.conf"><settings>
+      <param name="max-sessions" value="16"/>
+      <param name="rtp-start-port" value="37200"/>
+      <param name="rtp-end-port" value="37279"/>
+    </settings></configuration>
+    <configuration name="modules.conf"><modules>
+      <load module="mod_commands"/>
+      <load module="mod_dialplan_xml"/>
+      <load module="mod_dptools"/>
+      <load module="mod_event_socket"/>
+      <load module="mod_sofia"/>
+    </modules></configuration>
+    <configuration name="event_socket.conf"><settings>
+      <param name="listen-ip" value="127.0.0.1"/>
+      <param name="listen-port" value="{event_port}"/>
+      <param name="password" value="{password}"/>
+    </settings></configuration>
+    <configuration name="sofia.conf"><profiles>
+      <profile name="browser"><settings>
+        <param name="sip-ip" value="127.0.0.1"/>
+        <param name="sip-port" value="15060"/>
+        <param name="ws-binding" value="127.0.0.1:15066"/>
+        <param name="rtp-ip" value="{media_ip}"/>
+        <param name="apply-candidate-acl" value="any_v4.auto"/>
+        <param name="rtp-timeout-sec" value="12"/>
+        <param name="context" value="lab"/>
+        <param name="dialplan" value="XML"/>
+        <param name="auth-calls" value="false"/>
+        <param name="disable-register" value="true"/>
+        <param name="inbound-codec-prefs" value="PCMU,PCMA"/>
+        <param name="inbound-late-negotiation" value="false"/>
+        <param name="rtp-timer-name" value="soft"/>
+      </settings></profile>
+      <profile name="telephone"><settings>
+        <param name="sip-ip" value="127.0.0.1"/>
+        <param name="sip-port" value="15061"/>
+        <param name="rtp-ip" value="127.0.0.1"/>
+        <param name="context" value="reject"/>
+        <param name="dialplan" value="XML"/>
+        <param name="auth-calls" value="false"/>
+        <param name="disable-register" value="true"/>
+        <param name="outbound-codec-prefs" value="PCMU,PCMA"/>
+        <param name="rtp-timer-name" value="soft"/>
+      </settings></profile>
+    </profiles></configuration>
+  </section>
+  <section name="dialplan">
+    <context name="lab">
+      <extension name="call-business">
+        <condition field="destination_number" expression="^9900$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="bridge" data="sofia/telephone/9900@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+      <extension name="call-echo">
+        <condition field="destination_number" expression="^9901$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="bridge" data="sofia/telephone/9901@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+      <extension name="call-openai-live">
+        <condition field="destination_number" expression="^9902$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="bridge" data="sofia/telephone/9902@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+      <extension name="call-openai-live-client">
+        <condition field="destination_number" expression="^9903$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="export" data="nolocal:sip_h_X-Mjsip-Probe=${{sip_h_X-Mjsip-Probe}}"/>
+          <action application="set" data="rtp_notimer_during_bridge=true"/>
+          <action application="export" data="nolocal:rtp_notimer_during_bridge=true"/>
+          <action application="bridge" data="sofia/telephone/9903@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+      <extension name="call-order-lookup">
+        <condition field="destination_number" expression="^9904$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="set" data="dtmf_type=rfc2833"/>
+          <action application="export" data="nolocal:dtmf_type=rfc2833"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="bridge" data="sofia/telephone/9904@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+      <extension name="call-openai-compat-business">
+        <condition field="destination_number" expression="^9910$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="bridge" data="sofia/telephone/9910@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+      <extension name="call-openai-compat-live-client">
+        <condition field="destination_number" expression="^9913$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="export" data="nolocal:sip_h_X-Mjsip-Probe=${{sip_h_X-Mjsip-Probe}}"/>
+          <action application="set" data="rtp_notimer_during_bridge=true"/>
+          <action application="export" data="nolocal:rtp_notimer_during_bridge=true"/>
+          <action application="bridge" data="sofia/telephone/9913@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+      <extension name="call-openai-compat-order">
+        <condition field="destination_number" expression="^9914$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="set" data="dtmf_type=rfc2833"/>
+          <action application="export" data="nolocal:dtmf_type=rfc2833"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="bridge" data="sofia/telephone/9914@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+      <extension name="call-moss-interpret">
+        <condition field="destination_number" expression="^9905$">
+          <action application="set" data="absolute_codec_string=PCMU,PCMA"/>
+          <action application="set" data="call_timeout=15"/>
+          <action application="set" data="hangup_after_bridge=true"/>
+          <action application="export" data="nolocal:rtp_manual_rtp_bugs=IGNORE_MARK_BIT"/>
+          <action application="export" data="nolocal:rtp_autoflush_during_bridge=false"/>
+          <action application="export" data="nolocal:execute_on_answer_speech_gateway=jitterbuffer pause"/>
+          <action application="export" data="nolocal:sip_h_X-Mjsip-Probe=${{sip_h_X-Mjsip-Probe}}"/>
+          <action application="export" data="nolocal:sip_h_X-Mjsip-Translation=${{sip_h_X-Mjsip-Translation}}"/>
+          <action application="bridge" data="sofia/telephone/9905@127.0.0.1:{business_port}"/>
+        </condition>
+      </extension>
+    </context>
+    <context name="reject"/>
+  </section>
+</document>

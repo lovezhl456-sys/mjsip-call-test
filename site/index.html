@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>MjSIP 语音拨测</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css?v=3">
+  <script defer src="vendor/sip-0.21.1.min.js"></script>
+  <script defer src="probe-cases.js"></script>
+  <script defer src="probe.js"></script>
+  <script defer src="client-playout.js"></script>
+  <script defer src="translation.js"></script>
+  <script defer src="browser-recording.js?v=2"></script>
+  <script defer src="app.js?v=2"></script>
+</head>
+<body>
+  <header class="top">
+    <a href="/">← 本地导航</a>
+    <label>外观 <select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+  </header>
+  <main>
+    <h1>MjSIP 语音拨测</h1>
+    <p class="intro">通过所选交换机拨打本机语音中控，检查 SIP 和双向音频。</p>
+    <div class="switch-picker">
+      <label for="sip-switch">拨测入口</label>
+      <select id="sip-switch">
+        <option value="fs">FreeSWITCH</option>
+        <option value="rustpbx">RustPBX 0.5.0</option>
+      </select>
+      <a id="architecture-link" href="/mjsip-architecture/#browser">查看链路</a>
+      <a href="http://127.0.0.1:15866/console/" target="_blank" rel="noopener">RustPBX 管理后台</a>
+    </div>
+    <div class="recording-choice">
+      <label for="record-browser-audio"><input id="record-browser-audio" type="checkbox"> 录制浏览器返听</label>
+      <a href="#chain-monitor">查看录音与链路</a>
+      <p id="recording-status" role="status"></p>
+      <div id="recording-pending"></div>
+    </div>
+    <div class="dashboard">
+      <section class="panel" aria-labelledby="call-heading">
+        <h2 id="call-heading">拨测目标</h2>
+        <fieldset id="routes">
+          <legend class="sr-only">选择拨测目标</legend>
+          <label class="route">
+            <input name="route" type="radio" value="9901" checked>
+            <span><strong>回声测试</strong><small>听到自己刚说的话</small></span>
+            <code>9901</code>
+          </label>
+          <label class="route">
+            <input name="route" type="radio" value="9900">
+            <span><strong>业务网关</strong><small>听现有语音应用的回复</small></span>
+            <code>9900</code>
+          </label>
+          <label class="route">
+            <input name="route" type="radio" value="9902">
+            <span><strong>GPT-Live-1</strong><small>测试中文语音对话和插话</small></span>
+            <code>9902</code>
+          </label>
+          <label class="route">
+            <input name="route" type="radio" value="9903">
+            <span><strong>GPT-Live Client 委派</strong><small>听 Luna 经阿里 TTS 出声并测试改约打断</small></span>
+            <code>9903</code>
+          </label>
+          <label class="route">
+            <input name="route" type="radio" value="9904">
+            <span><strong>订单号查询</strong><small>按键或口述后 6 位、完整 13 位</small></span>
+            <code>9904</code>
+          </label>
+          <label class="route">
+            <input name="route" type="radio" value="9905">
+            <span><strong>MOSS 电话同传</strong><small>选择输入和译出语言</small></span>
+            <code>9905</code>
+          </label>
+          <label class="route">
+            <input name="route" type="radio" value="9910">
+            <span><strong>OpenAI 复述</strong><small>对照 9900 的识别和播报</small></span>
+            <code>9910</code>
+          </label>
+          <label class="route">
+            <input name="route" type="radio" value="9913">
+            <span><strong>OpenAI 委派播报</strong><small>对照 9903 的合成和插话</small></span>
+            <code>9913</code>
+          </label>
+          <label class="route">
+            <input name="route" type="radio" value="9914">
+            <span><strong>OpenAI 订单查询</strong><small>对照 9904 的口述和按键</small></span>
+            <code>9914</code>
+          </label>
+        </fieldset>
+        <fieldset id="translation-languages" hidden>
+          <legend>同传方向</legend>
+          <label>输入语言 <select id="translation-source"></select></label>
+          <button id="translation-swap" type="button" aria-label="交换输入语言和译出语言">交换</button>
+          <label>译出语言 <select id="translation-target"></select></label>
+        </fieldset>
+        <div class="actions">
+          <button id="dial" type="button" class="primary">开始拨号</button>
+          <button id="hangup" type="button" disabled>取消</button>
+          <button id="mute" type="button" aria-pressed="false" disabled>麦克风静音</button>
+        </div>
+        <div class="volume">
+          <label for="volume">播放音量</label>
+          <input id="volume" type="range" min="0" max="100" value="100" aria-valuetext="100%">
+          <span id="volume-value" aria-hidden="true">100%</span>
+        </div>
+        <p id="message" role="status">拨号后允许麦克风访问。回声测试建议戴耳机。</p>
+        <button id="play" type="button" hidden>播放远端声音</button>
+        <audio id="remote" autoplay playsinline></audio>
+      </section>
+      <section class="panel" aria-labelledby="connection-heading">
+        <h2 id="connection-heading">连接状态</h2>
+        <dl class="states">
+          <div><dt>SIP WebSocket</dt><dd id="socket">未连接</dd></div>
+          <div><dt>SIP 通话</dt><dd id="call">待拨号</dd></div>
+          <div><dt>WebRTC 媒体</dt><dd id="rtc">未连接</dd></div>
+          <div><dt>音频收发</dt><dd id="audio-status">等待媒体</dd></div>
+        </dl>
+        <h3 id="media-leg">浏览器 ↔ FreeSWITCH</h3>
+        <dl class="stats">
+          <div><dt>发送包</dt><dd id="sent">—</dd></div>
+          <div><dt>接收包</dt><dd id="received">—</dd></div>
+          <div><dt>接收丢包</dt><dd id="lost">—</dd></div>
+          <div><dt>接收抖动</dt><dd id="jitter">—</dd></div>
+        </dl>
+      </section>
+    </div>
+    <section class="panel probe-panel" id="order-panel" aria-labelledby="order-heading" hidden>
+      <h2 id="order-heading">9904 订单号查询</h2>
+      <p class="probe-note">听完说明后，可以直接逐位说出订单号，也可以按键输入并按井号确认。星号清空。</p>
+      <p class="order-example">测试订单 <code>2026111907042</code> · 后 6 位 <code>907042</code></p>
+      <fieldset id="order-keypad" disabled>
+        <legend class="sr-only">订单查询电话键盘</legend>
+        <button type="button" data-tone="1">1</button><button type="button" data-tone="2">2</button><button type="button" data-tone="3">3</button>
+        <button type="button" data-tone="4">4</button><button type="button" data-tone="5">5</button><button type="button" data-tone="6">6</button>
+        <button type="button" data-tone="7">7</button><button type="button" data-tone="8">8</button><button type="button" data-tone="9">9</button>
+        <button type="button" data-tone="*" aria-label="星号清空">* <small>清空</small></button><button type="button" data-tone="0">0</button><button type="button" data-tone="#" aria-label="井号确认"># <small>确认</small></button>
+      </fieldset>
+      <p id="order-status" class="probe-note" role="status">接通后可使用电话键盘。</p>
+    </section>
+    <section class="panel probe-panel" id="translation-panel" aria-labelledby="translation-heading" hidden>
+      <h2 id="translation-heading">同传字幕</h2>
+      <p class="probe-note" id="translation-status" role="status">等待通话接通</p>
+      <ol id="translation-captions"></ol>
+    </section>
+    <section class="panel probe-panel" aria-labelledby="probe-heading">
+      <h2 id="probe-heading">自动拨测</h2>
+      <div class="probe-controls">
+        <div class="probe-picker">
+          <label for="probe-case">测试案例</label>
+          <select id="probe-case" aria-describedby="probe-description"></select>
+        </div>
+        <div class="probe-actions">
+          <button id="run-probe" type="button" class="primary">运行案例</button>
+          <button id="stop-probe" type="button" hidden>停止拨测</button>
+        </div>
+      </div>
+      <p class="probe-note" id="probe-description"></p>
+      <p id="probe-status" role="status">等待开始</p>
+      <div class="probe-meters">
+        <label>上行样本 <meter id="probe-sent-level" min="0" max="0.25" value="0"></meter></label>
+        <label>远端返听 <meter id="probe-received-level" min="0" max="0.25" value="0"></meter></label>
+      </div>
+      <ol id="probe-rounds"></ol>
+      <p class="probe-note">通话结束后保留每轮结果。号码、地址和回答内容请在拨测时听返音核对。</p>
+    </section>
+    <section class="panel probe-panel" id="chain-monitor" aria-labelledby="chain-monitor-heading">
+      <div class="monitor-heading">
+        <h2 id="chain-monitor-heading">语音链路监控</h2>
+        <a id="open-chain-monitor" href="/voice-latency/" target="_blank" rel="noopener noreferrer">独立看板</a>
+      </div>
+      <div class="recording-library" aria-labelledby="recordings-folder-name">
+        <div class="recording-library-tools">
+          <strong id="recordings-folder-name">默认录音文件夹</strong>
+          <button id="use-default-recordings" type="button">读取默认文件夹</button>
+          <button id="choose-recording-folder" type="button">打开其他文件夹</button>
+          <input id="recording-folder" type="file" webkitdirectory multiple hidden>
+        </div>
+        <p id="recordings-library-status" class="probe-note" role="status"></p>
+        <label for="recording-list">端到端录音</label>
+        <select id="recording-list" disabled><option>读取中…</option></select>
+        <audio id="recording-player" controls preload="metadata" crossorigin="anonymous" hidden></audio>
+        <div class="recording-library-actions">
+          <p id="recording-info" class="probe-note"></p>
+          <a id="recording-download" hidden>下载录音</a>
+          <a id="recording-trace" target="_blank" rel="noopener noreferrer" hidden>查看此通链路</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
