@@ -6,7 +6,7 @@ const { runInNewContext } = require("node:vm");
 
 const source = readFileSync(join(__dirname, "../site/probe.js"), "utf8");
 
-function replay(timeline, heardMarkers = {}) {
+function replay(timeline, heardMarkers = {}, timeoutMs = 35000) {
   const events = [];
   let now = 0;
   let next = 0;
@@ -18,7 +18,6 @@ function replay(timeline, heardMarkers = {}) {
     }
   }
   const VoiceProbe = runInNewContext(source + "\nVoiceProbe;", {
-    CLIENT_PLAYOUT_TIMEOUT_MS: 35000,
     performance: { now: () => now },
     setTimeout(callback, delay) {
       advance(delay);
@@ -31,6 +30,7 @@ function replay(timeline, heardMarkers = {}) {
   probe.steps = [{ title: "核对订单" }];
   probe.postAudio = async () => advance(200);
   probe.playout = {
+    timeoutMs,
     events,
     agentMarkerAt(marker) {
       const heardAt = heardMarkers[marker.delegationId];
@@ -101,4 +101,12 @@ test("an explicitly selected interruption stays tied to its delegation", async (
     [135, "audio_sent", "other"],
   ], { other: 180 });
   await assert.rejects(probe.clientAudio(probe.playout.events[0]), /事件超时 · agent_marker/);
+});
+
+test("each playout controls its own browser playback deadline", async () => {
+  const timeline = [[100, "delegated", "current"], [250, "agent_marker", "current"], [310, "audio_sent", "current"]];
+  const markers = { current: 1500 };
+  await assert.rejects(replay(timeline, markers, 300).playbackClientRound(0), /播放边界/);
+  const heard = await replay(timeline, markers, 2000).playbackClientRound(0);
+  assert.equal(heard.heardAt, 1500);
 });

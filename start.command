@@ -3,8 +3,7 @@ set -euo pipefail
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
 root="$(cd "$(dirname "$0")" && pwd -P)"
-gateway="${MJSIP_GATEWAY_DIR:-$root/../mjsip-media-gateway}"
-jar="${MJSIP_GATEWAY_JAR:-$gateway/target/mjsip-media-gateway-0.1.0-SNAPSHOT.jar}"
+source "$root/dial/paths.sh" standard
 business_port="${MJSIP_SIP_PORT:-5070}"
 http_port=8088
 layout="${MJSIP_DIAL_LAYOUT:-unified}"
@@ -20,7 +19,6 @@ site="http://127.0.0.1:8080/mjsip-call-test/"
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 [[ -f "$jar" ]] || fail "找不到网关 JAR。请先在 $gateway 运行 ./scripts/mvnw -DskipTests package。"
-[[ ! -f "$gateway/scripts/toolchain.sh" ]] || source "$gateway/scripts/toolchain.sh"
 for dependency in freeswitch fs_cli java node python3 curl rg; do
   command -v "$dependency" >/dev/null || fail "缺少运行依赖 $dependency"
 done

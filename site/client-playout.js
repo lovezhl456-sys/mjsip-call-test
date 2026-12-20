@@ -1,10 +1,9 @@
 "use strict";
 
-const CLIENT_PLAYOUT_TIMEOUT_MS = 35000;
-
 class ClientPlayout {
   constructor(route) {
     this.route = route;
+    this.timeoutMs = 35000;
     this.id = `probe-${crypto.randomUUID().replaceAll("-", "")}`;
     this.endpoint = route === "9913" ? "live-probe-compat" : "live-probe";
     this.controller = new AbortController();
@@ -89,7 +88,7 @@ class ClientPlayout {
         throw new Error(`${this.route} 会话事件不可用，请检查网关和本地路由。`);
       }
       const active = this.cuts.get(this.cutSequence);
-      if (active && !active.resumedAt && Date.now() - active.observedAt > CLIENT_PLAYOUT_TIMEOUT_MS) {
+      if (active && !active.resumedAt && Date.now() - active.observedAt > this.timeoutMs) {
         throw new Error(`${this.route} 未收到新的播放边界，请重拨。`);
       }
       await new Promise(resolve => setTimeout(resolve, 100));

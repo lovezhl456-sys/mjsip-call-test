@@ -2,28 +2,16 @@
 import json
 import os
 from pathlib import Path
-import runpy
 import shutil
 import signal
 import subprocess
 import sys
 from threading import Thread
 from configure import unified_rtp_range
+from dial.echo import EchoServer
+from dial.routes import UNIFIED_ROUTES as ROUTES
+from dial.settings import OPENAI_NAMES, load_cloud_config, load_compatibility, read_settings
 
-ROOT = Path(__file__).resolve().parent
-COMPAT = ROOT.parent / "speech-compat-gateway"
-ROUTES = {
-    "9900": {"mode": "streaming-cascade"},
-    "9901": {"mode": "external", "sample-rate": 8000},
-    "9902": {"mode": "openai-live", "idle-keepalive": True, "rtp-timeout-seconds": 75},
-    "9903": {"mode": "openai-live-client", "idle-keepalive": True, "rtp-timeout-seconds": 75},
-    "9904": {"mode": "order-lookup", "idle-keepalive": True},
-    "9905": {"mode": "moss-interpret", "idle-keepalive": True},
-    "9910": {"mode": "streaming-cascade", "profile": "compat"},
-    "9913": {"mode": "openai-live-client", "profile": "compat", "idle-keepalive": True,
-             "rtp-timeout-seconds": 75},
-    "9914": {"mode": "order-lookup", "profile": "compat", "idle-keepalive": True},
-}
 MOSS_NAMES = {"MOSS_API_KEY", "MOSS_REALTIME_URL", "MOSS_INTERPRET_URL", "MOSS_MODEL",
               "MOSS_VOICE_ID", "MOSS_PERSONA_NAME", "MOSS_PERSONA_PROMPT", "MOSS_INSTRUCTIONS",
               "MOSS_MAX_CONNECTIONS"}
@@ -52,23 +40,20 @@ def stop(_signal, _frame):
 def main():
     jar, gateway, runtime = (Path(arg).resolve() for arg in sys.argv[1:4])
     sip, http = sys.argv[4:6]
-    settings = runpy.run_path(str(COMPAT / "scripts/start.py"))
-    business = runpy.run_path(str(ROOT / "business-echo.py"))
-    read = settings["read_settings"]
-    live = read(gateway / ".local/openai-live.env", settings["OPENAI_NAMES"])
-    moss = read(gateway / ".local/moss-realtime.env", MOSS_NAMES)
-    cloud = business["load_cloud_config"](
+    local, compat_live, timeout = load_compatibility(include_live=True)
+    live = read_settings(gateway / ".local/openai-live.env", OPENAI_NAMES)
+    moss = read_settings(gateway / ".local/moss-realtime.env", MOSS_NAMES)
+    cloud = load_cloud_config(
         Path(os.environ.get("MJSIP_BUSINESS_ENV", gateway / ".local/streaming-cascade.env")))
     rtp = unified_rtp_range()
     copy = runtime / "gateway.jar"
     shutil.copyfile(jar, copy)
     signal.signal(signal.SIGTERM, stop)
-    with (runtime / "reply.log").open("w") as reply_log, business["EchoServer"](reply_log) as reply_server:
+    with (runtime / "reply.log").open("w") as reply_log, EchoServer(reply_log) as reply_server:
         Thread(target=reply_server.serve_forever, daemon=True).start()
         reply = f"http://127.0.0.1:{reply_server.server_port}"
         config = {"gateway": {"routing": {"routes": ROUTES, "profiles": {
-            "compat": compatibility_profile(settings["local_settings"](), settings["openai_settings"](),
-                                            reply, settings["client_tts_timeout_ms"]())
+            "compat": compatibility_profile(local, compat_live, reply, timeout)
         }}}}
         env = {**os.environ, **cloud, **live, **moss, "SPRING_APPLICATION_JSON": json.dumps(config),
                "SPEECH_MODE": "external", "SPEECH_REPLY_RPC_BASE": reply, "SPEECH_REPLY_RPC_TOKEN": "",

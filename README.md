@@ -61,13 +61,29 @@
 
 - 当前站点已接入 8080 总导航。重装时运行 `python3 install-navigation.py`，需要能写入本机 Nginx 站点配置和导航页。
 - 启动脚本复用工作区网关 JAR、Java 17、Homebrew FreeSWITCH 和 Node.js 22.5+。找不到 JAR 时，先到 `mjsip-media-gateway` 运行 `./scripts/mvnw -DskipTests package`。
-- 先启动 [语音网关](../speech-compat-gateway/README.md)，再运行 `./start.command` 启动语音中控、FreeSWITCH、复述服务与回声 Agent。本机运行四个媒体调度分片时使用 `MEDIA_SCHEDULER_SHARDS=4 ./start.command`，要求 JVM 至少可见 8 个 CPU。
+- 先启动 [语音网关](https://github.com/lovezhl456-sys/speech-compat-gateway)，再运行 `./start.command` 启动语音中控、FreeSWITCH、复述服务与回声 Agent。本机运行四个媒体调度分片时使用 `MEDIA_SCHEDULER_SHARDS=4 ./start.command`，要求 JVM 至少可见 8 个 CPU。
 - 用 `MJSIP_SIP_PORT=5080 ./start.command` 可调整全部分机的 SIP 目标。FreeSWITCH 会同步使用该端口。管理和浏览器探针共用 HTTP 8088。
 - 直连分机读取语音中控的 `.local/streaming-cascade.env`、`.local/openai-live.env` 和 `.local/moss-realtime.env`，可用 `MJSIP_BUSINESS_ENV` 覆盖第一项。OpenAI 对照分机用语音网关的本地协议配置，9913 的 Live/Luna 使用语音网关项目内的 OpenAI 配置副本，沿用其中已配置的代理。
 - 首次拨号需要 Chrome 的麦克风授权。如果页面显示接通但 ICE 未连接，先检查浏览器权限和运行目录的 `freeswitch.log`。默认媒体绑定回环地址，也可用 `BROWSER_RTP_IP` 显式指定这台 Mac 的 IPv4 地址，仅用于浏览器这一条 DTLS-SRTP 媒体腿。
 - 站点和 SIP 信令使用本机回环地址。窄屏布局适用于在这台 Mac 上缩小浏览器窗口。
 
 浏览器 SIP 库为附带许可证的 [SIP.js 0.21.1 官方构建](https://github.com/onsip/SIP.js/releases/tag/0.21.1)。
+
+### 入口和依赖
+
+原有八个 `.command` 启动入口保留。普通、Live、订单、同传和兼容分机从 [dial/paths.sh](dial/paths.sh) 确认 Java 和媒体 JAR。优先使用 `MJSIP_GATEWAY_JAR`，可通过 `MJSIP_GATEWAY_DIR` 指定网关目录。Live 会先找对应的专用 JAR。同级仓库提供的工具链脚本可选，缺少脚本时可用 `JAVA_HOME` 或 PATH。
+
+- [线路表](dial/routes.py) 定义统一布局与分实例布局使用的分机、端口和模式。复述服务放在 [dial/echo.py](dial/echo.py)，启动脚本不再互相执行来寻找函数。
+- [配置读取](dial/settings.py) 默认定位同级 `speech-compat-gateway`，可用 `SPEECH_COMPAT_DIR` 覆盖。拨测端调用其 `scripts/route_config.py --prepare` 取得版本和超时，按字段白名单从文件读取所需配置。旧网关须已生成 `.local/compat.env`。协议异常或字段缺失时终止启动。只选择 9910、9914 且复用已有服务时，无需给拨测客户端提供 9913 的模型配置。
+- [自动探针](site/probe.js) 读取当前 [播放器](site/client-playout.js) 的 `timeoutMs`，默认仍为 35000 毫秒。收到网关的已发送事件后还要确认浏览器实际播放边界。
+
+在仓库根目录运行以下离线检查。它们覆盖分机映射、缺少同级项目时的帮助、配置错误、JAR 选择、SDP 和返听事件，均不会拨号。
+
+```sh
+python3 -m unittest discover -s tests -v
+node --test tests/voice-probe.test.cjs
+./start-compat.command --help
+```
 
 ### 仅回声启动
 
@@ -106,7 +122,7 @@
 
 ## 9910／9913／9914 OpenAI 对照拨测
 
-启动 `18120` [语音网关](../speech-compat-gateway/README.md) 后，可在同一拨测页选择 9910、9913、9914，分别与 9900、9903、9904 对照。9913 播放探针保留 `live-probe-compat` 路径，9903 保留 `live-probe`，两者与 9905 字幕代理均查询语音中控 HTTP 8088。云端请求按各自账号用量计费。
+启动 `18120` [语音网关](https://github.com/lovezhl456-sys/speech-compat-gateway) 后，可在同一拨测页选择 9910、9913、9914，分别与 9900、9903、9904 对照。9913 播放探针保留 `live-probe-compat` 路径，9903 保留 `live-probe`，两者与 9905 字幕代理均查询语音中控 HTTP 8088。云端请求按各自账号用量计费。
 
 旧的分实例布局保留为回退方式。恢复此前的 Nginx 拨测代理配置，再用 `MJSIP_DIAL_LAYOUT=split ./start.command` 启动 FreeSWITCH 和独立回声实例，按需运行相应的 `start-*.command`，兼容路由可用 `./start-compat.command all --existing-compat` 恢复。
 

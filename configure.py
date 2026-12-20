@@ -7,8 +7,7 @@ import secrets
 import socket
 import sys
 
-SPLIT_PORTS = {"9901": 15070, "9902": 15071, "9903": 15072, "9904": 15074,
-               "9905": 15073, "9910": 15080, "9913": 15083, "9914": 15084}
+from dial.routes import SPLIT_PORTS, check_ports
 
 
 def unified_rtp_range():
@@ -23,21 +22,6 @@ def split_bridges(template, business):
     for route, port in {"9900": business, **SPLIT_PORTS}.items():
         template = template.replace(f"{route}@127.0.0.1:{{business_port}}", f"speech-gateway@127.0.0.1:{port}")
     return template
-
-
-def check_ports(tcp_ports, udp_ports, host="127.0.0.1"):
-    for kind, ports in ((socket.SOCK_STREAM, tcp_ports), (socket.SOCK_DGRAM, udp_ports)):
-        for port in ports:
-            with socket.socket(socket.AF_INET, kind) as sock:
-                if kind == socket.SOCK_STREAM:
-                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                try:
-                    sock.bind((host, port))
-                    if kind == socket.SOCK_STREAM:
-                        sock.listen(1)
-                except OSError as error:
-                    protocol = "TCP" if kind == socket.SOCK_STREAM else "UDP"
-                    raise SystemExit(f"无法使用 {host}:{port}/{protocol}，{error}") from error
 
 
 def main():

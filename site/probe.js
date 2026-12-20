@@ -266,7 +266,7 @@ class VoiceProbe {
     let deadline;
     const wait = (kind, id) => {
       const browserPlayout = kind === "browser_playout";
-      const timeout = browserPlayout ? CLIENT_PLAYOUT_TIMEOUT_MS : CLIENT_PROBE_EVENT_TIMEOUT_MS;
+      const timeout = browserPlayout ? this.playout.timeoutMs : CLIENT_PROBE_EVENT_TIMEOUT_MS;
       if (kind !== stage || id !== delegationId) {
         stage = kind;
         delegationId = id;
@@ -294,7 +294,7 @@ class VoiceProbe {
       if (heardAt) return { ...sent, heardAt };
       this.clientFailure(delegated.sequence, id);
       return wait(!marker ? "agent_marker" : !sent ? "audio_sent" : "browser_playout", id);
-    }, CLIENT_PROBE_EVENT_TIMEOUT_MS * 3 + CLIENT_PLAYOUT_TIMEOUT_MS,
+    }, CLIENT_PROBE_EVENT_TIMEOUT_MS * 3 + this.playout.timeoutMs,
     `等待 ${this.route} 本轮 Agent 的有声返听超时。`);
   }
 
@@ -302,7 +302,7 @@ class VoiceProbe {
     const marker = await this.clientEvent("agent_marker", delegated.sequence, delegated.delegationId);
     const sent = await this.clientEvent("audio_sent", marker.sequence, delegated.delegationId);
     const heardAt = await this.waitFor(() => this.playout.agentMarkerAt(marker),
-      CLIENT_PLAYOUT_TIMEOUT_MS, "浏览器未收到本轮 Agent 的播放边界。");
+      this.playout.timeoutMs, "浏览器未收到本轮 Agent 的播放边界。");
     return { ...sent, heardAt };
   }
 
@@ -341,7 +341,7 @@ class VoiceProbe {
     const boundary = await this.waitFor(() => {
       const observation = this.playout.cuts.get(cut.sequence);
       return observation?.resumedAt ? observation : null;
-    }, CLIENT_PLAYOUT_TIMEOUT_MS, "浏览器未收到改约后的播放边界。");
+    }, this.playout.timeoutMs, "浏览器未收到改约后的播放边界。");
     this.steps[1].status.textContent = boundary.blockedAt
       ? `旧 Agent 已取消 · ${Math.max(0, boundary.blockedAt - cut.atMillis)} ms 启用静音`
       : "旧 Agent 已取消 · 浏览器已收到新播放边界";
