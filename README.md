@@ -1,6 +1,8 @@
 # MjSIP 语音拨测
 
-[编程助手指南](AGENTS.md) · 可让 DeepSeek Flash 先沿 9913 的路由和播放事件排查问题。文中提供无需拨号的检查。
+[Agent 文档](docs/agent/README.md) · [项目约定](AGENTS.md) · [可直接使用的提示词](docs/agent/prompts.md)
+
+在编程工具中打开项目根目录，使用 DeepSeek Flash 等模型时，先让助手读取 `AGENTS.md`。从单仓帮助和离线用例开始，按分机或播放故障追到实现。
 
 在 Mac 上双击 [start.command](start.command)，看到终端打印网页地址后，打开 [拨测页](http://127.0.0.1:8080/mjsip-call-test/)。选中「回声测试」，点击「开始拨号」，允许麦克风。建议戴耳机说一句话，听回送的声音。终端内按 Ctrl+C 停止本次测试服务。
 
