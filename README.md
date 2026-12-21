@@ -85,6 +85,19 @@ node --test tests/voice-probe.test.cjs
 ./start-compat.command --help
 ```
 
+### 跨版本启动检查
+
+[持续集成](.github/workflows/verify.yml)先独立检查本仓，再选择固定版本的首版拨测端与新旧网关。每次更新网关引用时，先确认两仓都已通过本地验收，再将工作流中的网关提交号更新到对应版本。
+
+在本仓根目录可以用以下命令复核。三个同级目录分别是工作流中 `gateway`、`legacy-client` 和 `legacy-gateway` 对应的源码，具体目录可替换。
+
+```sh
+python3 ../gateway/tests/check_dial_compat.py \
+  --legacy-client ../legacy-client --client . --legacy-gateway ../legacy-gateway
+```
+
+测试在临时目录中组合两个拨测端、两个网关和首次或已有配置，分别检查统一路由和 9913 分机。首版网关尚未初始化时，新客户端应提示先启动网关，初始化后重试可成功。网关升级和回退应保留同一份兼容配置。测试只用合成数据与 Java 进程替身，不接入真实服务。
+
 ### 仅回声启动
 
 运行 `MJSIP_ECHO_ONLY=1 ./start.command` 启用统一端口的 9901 回声，适用于没有云服务账号的本机。该模式只配置 9901，省去云服务配置文件与模拟复述进程。RustPBX 仍可用 `./start-rustpbx.command` 接入同一个中控。首次搭建双入口使用[架构站部署方案](http://127.0.0.1:8080/mjsip-architecture/deployment.html)。

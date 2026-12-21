@@ -35,6 +35,27 @@ class Configuration(unittest.TestCase):
         self.assertEqual(live, {})
         self.assertEqual(timeout, 12000)
 
+    def test_legacy_gateway_at_configured_path_requires_one_initialization(self):
+        legacy = self.gateway / "first release"
+        scripts = legacy / "scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "start.py").write_text("raise RuntimeError('launcher must stay idle')\n")
+        env = {"PATH": os.environ["PATH"], "SPEECH_COMPAT_DIR": str(legacy),
+               "COMPAT_TTS_TOTAL_TIMEOUT_MS": "40500"}
+        cmd = [sys.executable, "-B", "-c",
+               "from dial.settings import load_compatibility; print(load_compatibility(include_live=False)[2])"]
+        first = subprocess.run(cmd, cwd=ROOT, env=env, text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(first.returncode, 0)
+        self.assertIn("请先初始化兼容网关", first.stderr)
+        self.assertFalse((legacy / ".local").exists())
+        (legacy / ".local").mkdir()
+        config = legacy / ".local/compat.env"
+        config.write_bytes(self.compat.read_bytes())
+        retry = subprocess.run(cmd, cwd=ROOT, env=env, text=True, capture_output=True, timeout=10)
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(retry.stdout.strip(), "42500")
+        self.assertEqual(config.read_bytes(), self.compat.read_bytes())
+
     def test_live_route_uses_only_requested_fields(self):
         scripts = self.gateway / "scripts"
         scripts.mkdir()

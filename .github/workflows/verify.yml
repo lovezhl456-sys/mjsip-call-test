@@ -1,0 +1,54 @@
+name: Dialer compatibility
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: client
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: 单仓启动器、配置、SDP 和浏览器播放事件
+        working-directory: client
+        run: |
+          for entry in *.command; do
+            test -x "$entry"
+            bash -n "$entry"
+          done
+          ./start-compat.command --help
+          python3 -m unittest discover -s tests -v
+          node --test tests/voice-probe.test.cjs
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: lovezhl456-sys/mjsip-call-test
+          ref: 650d580b99d64d69a6ad65791130e500687cb0aa
+          path: legacy-client
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: lovezhl456-sys/speech-compat-gateway
+          ref: c0d283034edf4d0e1e10c7f9ab9519d46063a49f
+          path: legacy-gateway
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: lovezhl456-sys/speech-compat-gateway
+          ref: 374b69575a117b9d0c941d2c520891b8b1b40272
+          path: gateway
+          persist-credentials: false
+      - name: 新旧版本交叉、两种配置、两个启动入口和回退
+        run: |
+          python3 gateway/tests/check_dial_compat.py \
+            --legacy-client legacy-client --client client --legacy-gateway legacy-gateway
